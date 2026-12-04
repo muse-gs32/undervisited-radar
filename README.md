@@ -17,6 +17,8 @@ python3 main.py < snapshot.json
 
 Reads the snapshot from stdin, writes a JSON array of game ids to stdout. Deterministic, no network, runs in ~0.05 s on a 300-game snapshot (limit: 2 s, 1 CPU, 1024 MB).
 
+**Grading protocol:** per the competition's RULES.txt, the grader mounts the case at `/input/<id>.in` and reads the answer from `/output/<id>.out` — stdin is closed and stdout is not read. `main.py` therefore prefers that file protocol (`MAKEFUN_INPUT_DIR` / `MAKEFUN_OUTPUT_DIR`, default `/input` and `/output`) and falls back to stdin/stdout only when `/input` holds no case.
+
 ## How it works
 
 1. **Robust level.** `L` = median of the last 3 nonzero daily visits. A one-day spike (peak day > 4× the median of all nonzero days, unless it is the launch day of a ≤ 3-day-old game) is discounted: `L` becomes the median of the pre-spike days and growth is set to 0 — spikes decay within days and never break out.

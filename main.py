@@ -6,6 +6,13 @@ of at most 10 game ids to stdout: the games under 25,000 total visits most
 likely to pass 100,000 visits within 30 days. Outputs [] when the week
 looks like a no-breakout week.
 
+Grading protocol (the competition's RULES.txt overrides the brief here):
+the grader mounts the case at /input/<id>.in and reads the answer from
+/output/<id>.out; stdin is closed and stdout is not read. So main.py
+prefers that file protocol (MAKEFUN_INPUT_DIR / MAKEFUN_OUTPUT_DIR, default
+/input and /output) and falls back to stdin/stdout only when /input holds
+no case, which keeps local testing and the brief's interface working.
+
 Model (fit on the kit's 13 practice snapshots, 13/13 pass, leave-one-out
 mean 0.64, min 0.40):
   * Per game, a robust current level L = median of the last 3 nonzero daily
@@ -30,6 +37,7 @@ Deterministic, no network, O(games) time, O(games) memory.
 """
 import json
 import math
+import os
 import sys
 
 BREAKOUT_VISITS = 100000
@@ -129,7 +137,52 @@ def rank(snapshot):
     return [gid for ratio, gid, _ in eligible[:k] if ratio >= PICK_FLOOR]
 
 
+def find_inputs():
+    """The grader's file protocol: the case is /input/<id>.in, the answer
+    goes to /output/<id>.out (stdin is /dev/null, stdout is not read).
+    Returns [(in_path, out_path)] sorted by id, or [] when /input holds no
+    case (then the caller falls back to stdin/stdout)."""
+    in_dir = os.environ.get("MAKEFUN_INPUT_DIR", "/input")
+    out_dir = os.environ.get("MAKEFUN_OUTPUT_DIR", "/output")
+    try:
+        names = sorted(os.listdir(in_dir))
+    except OSError:
+        return []
+    pairs = []
+    for name in names:
+        if not name.endswith(".in"):
+            continue
+        case_id = name[: -len(".in")]
+        pairs.append((os.path.join(in_dir, name),
+                      os.path.join(out_dir, case_id + ".out")))
+    return pairs
+
+
+def run_file_mode(pairs):
+    for in_path, out_path in pairs:
+        try:
+            with open(in_path, "r", encoding="utf-8") as fh:
+                snapshot = json.load(fh)
+        except Exception:
+            snapshot = {}
+        if not isinstance(snapshot, dict):
+            snapshot = {}
+        answer = json.dumps(rank(snapshot)) + "\n"
+        os.makedirs(os.path.dirname(out_path), exist_ok=True)
+        with open(out_path, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(answer)
+
+
 def main():
+    # argv override: main.py [input.in [output.out]] (convenience only)
+    if len(sys.argv) > 1:
+        run_file_mode([(sys.argv[1],
+                        sys.argv[2] if len(sys.argv) > 2 else "/dev/stdout")])
+        return
+    pairs = find_inputs()
+    if pairs:
+        run_file_mode(pairs)
+        return
     try:
         snapshot = json.load(sys.stdin)
     except Exception:
